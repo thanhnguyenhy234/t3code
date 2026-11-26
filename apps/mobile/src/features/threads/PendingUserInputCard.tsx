@@ -123,6 +123,7 @@ function QuestionText(props: {
 
 export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const gt = useGT();
+  const isAndroid = Platform.OS === "android";
   const questionCount = props.pendingUserInput.questions.length;
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
@@ -156,21 +157,11 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     notifyCoverage();
   };
   const cardAnimatedStyle = useAnimatedStyle(() => {
-    const progress = cardProgress.value;
-    const travel = Platform.OS === "android" ? cardCoverage.value : cardHeight.value;
     return {
       maxHeight: maxHeight.value,
-      opacity:
-        Platform.OS === "android"
-          ? Math.min(1, (progress * cardHeight.value) / Math.max(1, cardHeight.value - travel))
-          : 1,
-      transform: [{ translateY: (1 - progress) * travel }],
+      transform: [{ translateY: isAndroid ? 0 : (1 - cardProgress.value) * cardHeight.value }],
     };
   });
-  // Android hit-tests inside the parent; its height is also the space the card takes below the feed.
-  const androidBoundsStyle = useAnimatedStyle(() => ({
-    paddingTop: cardCoverage.value * cardProgress.value,
-  }));
   const overlayHeightStyle = useAnimatedStyle(() => ({ height: maxHeight.value }));
 
   const stopButton = props.onStopThread ? (
@@ -185,7 +176,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   ) : null;
   const bar = (
     <View
-      onLayout={handleBarLayout}
+      onLayout={isAndroid ? undefined : handleBarLayout}
       pointerEvents={props.collapsed ? "auto" : "none"}
       accessibilityElementsHidden={!props.collapsed}
       importantForAccessibility={props.collapsed ? "auto" : "no-hide-descendants"}
@@ -233,7 +224,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   );
   const card = (
     <Animated.View
-      onLayout={handleCardLayout}
+      onLayout={isAndroid ? undefined : handleCardLayout}
       pointerEvents={props.collapsed ? "none" : "auto"}
       accessibilityElementsHidden={props.collapsed}
       importantForAccessibility={props.collapsed ? "no-hide-descendants" : "auto"}
@@ -401,12 +392,13 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       ) : null}
     </Animated.View>
   );
+  // The Android composer is already in flow. An absolute card starts outside
+  // the scroll view's measured bounds and can be clipped before it gets measured.
+  if (isAndroid) {
+    return props.collapsed ? bar : card;
+  }
   return (
-    <Animated.View
-      className="relative"
-      style={Platform.OS === "android" ? androidBoundsStyle : undefined}
-      onLayout={props.onLayout}
-    >
+    <View className="relative" onLayout={props.onLayout}>
       {bar}
       <Animated.View
         pointerEvents={props.collapsed ? "none" : "box-none"}
@@ -415,6 +407,6 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       >
         {card}
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }

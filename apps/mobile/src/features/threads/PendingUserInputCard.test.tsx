@@ -14,7 +14,7 @@ const harness = vi.hoisted(() => ({
 type Children = { children?: ReactNode };
 
 vi.mock("react-native", () => ({
-  Platform: { OS: "ios" },
+  Platform: { OS: process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios" },
   View: ({ children }: Children) => <div>{children}</div>,
   ScrollView: ({ children }: Children) => <div>{children}</div>,
   Pressable: ({ children, onPress }: Children & { onPress?: () => void }) => (
@@ -24,11 +24,15 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-reanimated", () => {
   const animation = { duration: () => ({ easing: () => ({}) }) };
   return {
-    default: { View: ({ children }: Children) => <div>{children}</div> },
+    default: {
+      View: ({ children, style }: Children & { style?: { opacity?: number } }) => (
+        <div style={{ opacity: style?.opacity }}>{children}</div>
+      ),
+    },
     Easing: { out: () => () => 0, cubic: () => 0 },
     FadeInUp: animation,
     FadeOutDown: animation,
-    useAnimatedStyle: () => ({}),
+    useAnimatedStyle: (style: () => unknown) => style(),
     useSharedValue: (value: number) => ({ value, set: () => {} }),
   };
 });
@@ -119,6 +123,14 @@ function setup(questionMarkdown: string) {
         (button) => button.textContent === label,
       );
       if (!link) throw new Error(`No link labelled ${label}`);
+      // Native layout events haven't been delivered in this harness.
+      for (
+        let view: HTMLElement | null = link;
+        view && view !== container;
+        view = view.parentElement
+      ) {
+        expect(view.style.opacity).not.toBe("0");
+      }
       await act(async () => link.click());
     },
     [Symbol.dispose]() {
@@ -127,7 +139,7 @@ function setup(questionMarkdown: string) {
   };
 }
 
-it("opens a workspace file link in a question in the thread's file viewer", async () => {
+it("shows the pending question and opens its workspace file link in the thread's file viewer", async () => {
   using screen = setup("Should I update [probe.md](docs/probe.md:12)?");
 
   await screen.pressLink("probe.md");
